@@ -1,3 +1,5 @@
+![LunaticDraw](docs/screenshot.png)
+
 # 别他妈用Rust的东西套壳现成产物了！
 
 
