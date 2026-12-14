@@ -17,13 +17,23 @@ import "./App.css";
 
 const FILTERS = [{ name: "Excalidraw", extensions: ["excalidraw"] }];
 const DRAFT_DELAY = 300;
+const THEME_KEY = "lunatic-theme";
+
+type Theme = "light" | "dark";
+
+function readTheme(): Theme {
+  const saved = localStorage.getItem(THEME_KEY);
+  if (saved === "light" || saved === "dark") return saved;
+  return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+}
 
 export default function App() {
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const filePathRef = useRef<string | null>(null);
   const pendingSceneRef = useRef<string | null>(null);
   const draftTimerRef = useRef<number | undefined>(undefined);
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [theme, setTheme] = useState<Theme>(readTheme);
+  const themeRef = useRef<Theme>(theme);
 
   const applyScene = useCallback((text: string) => {
     const api = apiRef.current;
@@ -32,10 +42,16 @@ export default function App() {
       return;
     }
     const scene = JSON.parse(text) as ExcalidrawInitialDataState;
+    const restored = restoreAppState(scene.appState, null);
     api.resetScene();
     api.updateScene({
       elements: restoreElements(scene.elements, null),
-      appState: restoreAppState(scene.appState, null),
+      appState: {
+        viewBackgroundColor: restored.viewBackgroundColor,
+        gridSize: restored.gridSize,
+        gridModeEnabled: restored.gridModeEnabled,
+        gridStep: restored.gridStep,
+      },
     });
     const files = Object.values(scene.files ?? {});
     if (files.length > 0) api.addFiles(files);
@@ -123,10 +139,10 @@ export default function App() {
     <div className="lunatic-shell">
       <Excalidraw
         langCode="zh-CN"
+        theme={theme}
         onExcalidrawAPI={(api) => {
           if (!api) return;
           apiRef.current = api;
-          setTheme(api.getAppState().theme);
           if (pendingSceneRef.current) {
             const text = pendingSceneRef.current;
             pendingSceneRef.current = null;
@@ -134,7 +150,11 @@ export default function App() {
           }
         }}
         onChange={(_elements, appState) => {
-          setTheme((prev) => (prev === appState.theme ? prev : appState.theme));
+          if (appState.theme !== themeRef.current) {
+            themeRef.current = appState.theme;
+            setTheme(appState.theme);
+            localStorage.setItem(THEME_KEY, appState.theme);
+          }
           onSceneChange();
         }}
       />

@@ -73,10 +73,13 @@ Rust 侧只有三个能力：读写任意路径文本、草稿读写、命令行
 | 项 | 位置/机制 |
 |---|---|
 | 草稿 | `%APPDATA%\com.lunatic.draw\draft.excalidraw`，改动后 300ms 防抖写入 |
+| 主题 | WebView2 的 `localStorage["lunatic-theme"]`；首次启动跟随系统 |
 | 关窗 | `onCloseRequested` → `preventDefault` → 写草稿 → `win.destroy()`（需要 `core:window:allow-destroy`） |
 | 启动 | 有命令行 `.excalidraw` 参数则打开该文件，否则恢复草稿 |
 | 手动保存 | `Ctrl+S` → 已关联路径直接写，否则弹原生另存为 |
 | 文件关联 | `bundle.fileAssociations`，仅安装包生效（NSIS） |
+
+**`serializeAsJSON` 只保留 5 个 appState 字段**：`gridModeEnabled`、`gridSize`、`gridStep`、`lockedMultiSelections`、`viewBackgroundColor`。`theme`、`scrollX/scrollY/zoom` 全被剥离，所以这些必须单独持久化；恢复场景时也只回填这 5 个字段，避免 `restoreAppState` 的默认值把主题覆盖成 light。
 
 ## 8. 升级策略（重要）
 
