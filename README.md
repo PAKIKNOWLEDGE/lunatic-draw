@@ -1,10 +1,22 @@
-# LunaticDraw
+# 别他妈用Rust的东西套壳现成产物了！
+
+
+- 是的，你看到这后面几段话，你是不是又要说 **[yet another ai slop](https://en.wikipedia.org/wiki/AI_slop) project** 了？
+- 是的，你没有猜错，本项目由本人和一个愚蠢的中国威胁论开源模型 **[DeepSeek](https://en.wikipedia.org/wiki/DeepSeek)** 构建而成
+- 为什么有这个项目：
+- 我不想要用浏览器去打开，我觉得这是一种很 [dumb](https://en.wikipedia.org/wiki/Dumb) 的方式
+- 我不需要任何其他的 Excalidraw plus or something 要收钱的增值服务，尤其是他们还开了 [MIT](https://en.wikipedia.org/wiki/MIT_License) 的情况下
+- 我觉得 [tauri2](https://en.wikipedia.org/wiki/Tauri_(software_framework)) 很酷
+- 又是 [类绣](https://en.wikipedia.org/wiki/Rust_(programming_language))
+
+## 下面是ai slop 内容 请欣赏
 
 把 Excalidraw 装进一个本地桌面壳：无限画布、手绘风、截图直接 `Ctrl+V` 粘贴、`.excalidraw` 文件双击打开。
 
 - 前端：[Excalidraw](https://github.com/excalidraw/excalidraw)（MIT，npm 包 `@excalidraw/excalidraw`）
 - 外壳：[Tauri 2](https://tauri.app)（Rust + WebView2，无 Electron）
 - 不加载 excalidraw.com，不包含任何追踪；所有数据在本机
+
 
 ## 功能
 
