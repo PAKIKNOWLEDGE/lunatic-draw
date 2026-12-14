@@ -7,7 +7,7 @@
 - 我不想要用浏览器去打开，我觉得这是一种很 [dumb](https://en.wikipedia.org/wiki/Dumb) 的方式
 - 我不需要任何其他的 Excalidraw plus or something 要收钱的增值服务，尤其是他们还开了 [MIT](https://en.wikipedia.org/wiki/MIT_License) 的情况下
 - 我觉得 [tauri2](https://en.wikipedia.org/wiki/Tauri_(software_framework)) 很酷
-- 又是 [类绣](https://en.wikipedia.org/wiki/Rust_(programming_language))
+- 又是 [类锈](https://en.wikipedia.org/wiki/Rust_(programming_language))
 
 ## 下面是ai slop 内容 请欣赏
 
