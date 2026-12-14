@@ -1,37 +1,61 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Excalidraw, restore, serializeAsJSON } from "@excalidraw/excalidraw";
-import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import {
+  Excalidraw,
+  restoreAppState,
+  restoreElements,
+  serializeAsJSON,
+} from "@excalidraw/excalidraw";
+import type {
+  ExcalidrawImperativeAPI,
+  ExcalidrawInitialDataState,
+} from "@excalidraw/excalidraw/types";
 import { invoke } from "@tauri-apps/api/core";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
 import "@excalidraw/excalidraw/index.css";
 import "./App.css";
 
 const FILTERS = [{ name: "Excalidraw", extensions: ["excalidraw"] }];
+const DRAFT_DELAY = 300;
 
 export default function App() {
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const filePathRef = useRef<string | null>(null);
+  const pendingSceneRef = useRef<string | null>(null);
+  const draftTimerRef = useRef<number | undefined>(undefined);
   const [theme, setTheme] = useState<"light" | "dark">("light");
 
-  const loadScene = useCallback(async (path: string) => {
+  const applyScene = useCallback((text: string) => {
     const api = apiRef.current;
-    if (!api) return;
-    const text = await invoke<string>("read_text_file", { path });
-    const scene = restore(JSON.parse(text) as Parameters<typeof restore>[0], null, null);
+    if (!api) {
+      pendingSceneRef.current = text;
+      return;
+    }
+    const scene = JSON.parse(text) as ExcalidrawInitialDataState;
     api.resetScene();
     api.updateScene({
-      elements: scene.elements,
-      appState: {
-        viewBackgroundColor: scene.appState.viewBackgroundColor,
-        gridSize: scene.appState.gridSize,
-        theme: scene.appState.theme,
-      },
+      elements: restoreElements(scene.elements, null),
+      appState: restoreAppState(scene.appState, null),
     });
     const files = Object.values(scene.files ?? {});
     if (files.length > 0) api.addFiles(files);
-    api.scrollToContent(scene.elements, { fitToContent: true });
-    filePathRef.current = path;
   }, []);
+
+  const saveDraft = useCallback(async () => {
+    const api = apiRef.current;
+    if (!api) return;
+    const json = serializeAsJSON(api.getSceneElements(), api.getAppState(), api.getFiles(), "local");
+    await invoke("write_draft", { contents: json });
+  }, []);
+
+  const loadFile = useCallback(
+    async (path: string) => {
+      const text = await invoke<string>("read_text_file", { path });
+      applyScene(text);
+      filePathRef.current = path;
+    },
+    [applyScene],
+  );
 
   const saveToPath = useCallback(async (path: string) => {
     const api = apiRef.current;
@@ -50,8 +74,8 @@ export default function App() {
 
   const open = useCallback(async () => {
     const path = await openDialog({ multiple: false, directory: false, filters: FILTERS });
-    if (typeof path === "string") await loadScene(path);
-  }, [loadScene]);
+    if (typeof path === "string") await loadFile(path);
+  }, [loadFile]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -68,21 +92,51 @@ export default function App() {
   useEffect(() => {
     void (async () => {
       const path = await invoke<string | null>("initial_file");
-      if (path) await loadScene(path);
+      if (path) return loadFile(path);
+      const draft = await invoke<string | null>("read_draft");
+      if (draft) applyScene(draft);
     })();
-  }, [loadScene]);
+  }, [applyScene, loadFile]);
+
+  useEffect(() => {
+    const win = getCurrentWindow();
+    let unlisten: (() => void) | undefined;
+    void win
+      .onCloseRequested(async (event) => {
+        event.preventDefault();
+        clearTimeout(draftTimerRef.current);
+        await saveDraft();
+        await win.destroy();
+      })
+      .then((fn) => {
+        unlisten = fn;
+      });
+    return () => unlisten?.();
+  }, [saveDraft]);
+
+  const onSceneChange = useCallback(() => {
+    clearTimeout(draftTimerRef.current);
+    draftTimerRef.current = window.setTimeout(() => void saveDraft(), DRAFT_DELAY);
+  }, [saveDraft]);
 
   return (
     <div className="lunatic-shell">
       <Excalidraw
         langCode="zh-CN"
-        excalidrawAPI={(api) => {
+        onExcalidrawAPI={(api) => {
+          if (!api) return;
           apiRef.current = api;
           setTheme(api.getAppState().theme);
+          if (pendingSceneRef.current) {
+            const text = pendingSceneRef.current;
+            pendingSceneRef.current = null;
+            applyScene(text);
+          }
         }}
-        onChange={(_elements, appState) =>
-          setTheme((prev) => (prev === appState.theme ? prev : appState.theme))
-        }
+        onChange={(_elements, appState) => {
+          setTheme((prev) => (prev === appState.theme ? prev : appState.theme));
+          onSceneChange();
+        }}
       />
       <div className={`lunatic-toolbar${theme === "dark" ? " lunatic-toolbar--dark" : ""}`}>
         <button type="button" onClick={() => void open()}>
