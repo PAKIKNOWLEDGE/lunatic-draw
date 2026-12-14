@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Excalidraw, restore, serializeAsJSON } from "@excalidraw/excalidraw";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { invoke } from "@tauri-apps/api/core";
@@ -11,6 +11,7 @@ const FILTERS = [{ name: "Excalidraw", extensions: ["excalidraw"] }];
 export default function App() {
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const filePathRef = useRef<string | null>(null);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
 
   const loadScene = useCallback(async (path: string) => {
     const api = apiRef.current;
@@ -77,9 +78,13 @@ export default function App() {
         langCode="zh-CN"
         excalidrawAPI={(api) => {
           apiRef.current = api;
+          setTheme(api.getAppState().theme);
         }}
+        onChange={(_elements, appState) =>
+          setTheme((prev) => (prev === appState.theme ? prev : appState.theme))
+        }
       />
-      <div className="lunatic-toolbar">
+      <div className={`lunatic-toolbar${theme === "dark" ? " lunatic-toolbar--dark" : ""}`}>
         <button type="button" onClick={() => void open()}>
           打开
         </button>

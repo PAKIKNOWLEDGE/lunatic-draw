@@ -18,9 +18,16 @@ body,
   gap: 6px;
   padding: 4px;
   border-radius: 8px;
-  background: var(--island-bg-color, #fff);
+  background: #fff;
+  color: #1b1b1f;
   box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08);
   font-family: system-ui, "Segoe UI", "Microsoft YaHei", sans-serif;
+}
+
+.lunatic-toolbar--dark {
+  background: #232329;
+  color: #e3e3e8;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12);
 }
 
 .lunatic-toolbar button {
@@ -35,5 +42,5 @@ body,
 }
 
 .lunatic-toolbar button:hover {
-  background: rgba(0, 0, 0, 0.06);
+  background: rgba(127, 127, 127, 0.18);
 }
