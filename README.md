@@ -29,6 +29,7 @@
 | 打开/保存 | 原生文件对话框，`.excalidraw` JSON；`Ctrl+S` 保存 |
 | 文件关联 | 安装后双击 `.excalidraw` 直接打开 |
 | 界面语言 | 中文（`langCode="zh-CN"`） |
+| 图片模式 | 拖图片进窗口进入独立的原生 Excalidraw 批注室（工具/面板与 Excalidraw 一致），按图片矩形边界导出 PNG 或复制到剪贴板，不影响原白板 |
 
 ## 开发
 

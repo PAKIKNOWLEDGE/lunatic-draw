@@ -43,7 +43,7 @@ grep -rho "applyDarkModeFilter" node_modules/@excalidraw/excalidraw/dist/prod | 
 |---|---|
 | `excalidrawAPI` prop | `onExcalidrawAPI`（参数可能为 `null`） |
 | 入口 `restore()` | `restoreElements()` + `restoreAppState()` |
-| `api.scrollToContent()` | 已删除；用 `appState` 里的 `scrollX/scrollY/zoom`，或 `api.viewport.setViewport()` |
+| `api.scrollToContent()` | 已删除；用 `api.setViewport({ target, fit })`（在 `api` 顶层） |
 
 ## 4. 用到的公开 API（只准用这些）
 
@@ -110,6 +110,15 @@ pnpm tauri build --no-bundle
 | 安全修复停止 | 只打开自己生成的文件，风险低 |
 
 结论：上游死了不影响运行和重建，只影响"变得更好"。
+
+## 9.5 图片模式（基于原生 `<Excalidraw>` 的独立批注室）
+
+文件：`src/ImageRoom.tsx` + `src/ImageRoom.css`；挂载点在 `src/App.tsx`。
+
+- **设计红线（用户明确要求，别再改回自绘画布）**：图片模式里**必须使用真正的 `<Excalidraw>` 实例**——所有工具、属性面板、手绘风、快捷键都与 Excalidraw 一致。**禁止**自己写 Canvas2D 箭头/文字/ops 绘制（旧提交 `0917abb` 曾因自造简化工具被否决并回滚）。
+- **空态隔离**：进入图片模式时**忽略白板的一切元素**，只放当前这一张图（放在 `(0,0)`），白板留在背景里不被修改；只有用户主动点"写回白板"才会替换白板原元素（新 `fileId` + `addFiles` + `updateScene`）。
+- **导出边界**：用公开函数 `exportScene({ type: "png", config: { x: img.x, y: img.y, width: img.width, height: img.height, fit: "none", position: "topLeft", origin: "canvas", padding: 0, scale: 1, frames: { name: false, outline: false, clip: false } } })`。这组参数保证导出尺寸**精确等于图片像素宽高**，超出图片边缘的标注自然被裁掉，不带白板背景和其他元素。
+- **`next` 版本 API**：旧版 `exportToBlob` 已替换为公开的 `exportScene` / `exportToClipboard`。
 
 ## 10. 明确不做
 
