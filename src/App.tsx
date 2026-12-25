@@ -12,10 +12,13 @@ import type {
 import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import ImageRoom, { fileToImageRoomInput, pathToImageRoomInput } from "./ImageRoom";
+import type { ImageRoomInput } from "./ImageRoom";
 import "@excalidraw/excalidraw/index.css";
 import "./App.css";
 
 const FILTERS = [{ name: "Excalidraw", extensions: ["excalidraw"] }];
+const IMAGE_FILTERS = [{ name: "图片", extensions: ["png", "jpg", "jpeg", "webp", "bmp", "gif"] }];
 const DRAFT_DELAY = 300;
 const THEME_KEY = "lunatic-theme";
 
@@ -27,6 +30,20 @@ function readTheme(): Theme {
   return window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 }
 
+async function blobToDataUrl(blob: Blob): Promise<string> {
+  const { promise, resolve, reject } = Promise.withResolvers<string>();
+  const reader = new FileReader();
+  reader.onload = () => resolve(reader.result as string);
+  reader.onerror = () => reject(reader.error);
+  reader.readAsDataURL(blob);
+  return promise;
+}
+
+async function hashDataUrl(dataUrl: string): Promise<string> {
+  const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(dataUrl));
+  return Array.from(new Uint8Array(bytes)).slice(0, 16).map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 export default function App() {
   const apiRef = useRef<ExcalidrawImperativeAPI | null>(null);
   const filePathRef = useRef<string | null>(null);
@@ -34,6 +51,10 @@ export default function App() {
   const draftTimerRef = useRef<number | undefined>(undefined);
   const [theme, setTheme] = useState<Theme>(readTheme);
   const themeRef = useRef<Theme>(theme);
+  const [room, setRoom] = useState<{ input: ImageRoomInput; sourceElementId?: string } | null>(null);
+  const roomRef = useRef(room);
+  roomRef.current = room;
+  const [hasSingleImageSelected, setHasSingleImageSelected] = useState(false);
 
   const applyScene = useCallback((text: string) => {
     const api = apiRef.current;
@@ -93,8 +114,51 @@ export default function App() {
     if (typeof path === "string") await loadFile(path);
   }, [loadFile]);
 
+  const openImageRoom = useCallback(async () => {
+    const path = await openDialog({ multiple: false, directory: false, filters: IMAGE_FILTERS });
+    if (typeof path === "string") {
+      setRoom({ input: await pathToImageRoomInput(path) });
+    }
+  }, []);
+
+  const openSelectedInRoom = useCallback(() => {
+    const api = apiRef.current;
+    if (!api) return;
+    const state = api.getAppState();
+    const selected = api.getSceneElements().filter((el) => state.selectedElementIds[el.id]);
+    const el = selected.length === 1 && selected[0].type === "image" ? selected[0] : null;
+    if (!el || el.type !== "image" || !el.fileId) return;
+    const file = api.getFiles()[el.fileId];
+    if (!file) return;
+    setRoom({
+      input: { name: `${el.id}.png`, dataUrl: file.dataURL },
+      sourceElementId: el.id,
+    });
+  }, []);
+
+  const handleWriteBack = useCallback(async (elementId: string, blob: Blob) => {
+    const api = apiRef.current;
+    if (!api) return;
+    const dataUrl = (await blobToDataUrl(blob)) as Parameters<typeof api.addFiles>[0][number]["dataURL"];
+    const id = (await hashDataUrl(dataUrl)) as Parameters<typeof api.addFiles>[0][number]["id"];
+    api.addFiles([{ id, dataURL: dataUrl, mimeType: "image/png", created: Date.now() }]);
+    const next = api.getSceneElements().map((el) =>
+      el.id === elementId && el.type === "image"
+        ? { ...el, fileId: id, status: "saved" as const, crop: null }
+        : el,
+    );
+    api.updateScene({ elements: next });
+    await saveDraft();
+    setRoom(null);
+  }, [saveDraft]);
+
+  const handleSwitchImage = useCallback(async (input: ImageRoomInput) => {
+    setRoom({ input });
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (roomRef.current) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
         event.preventDefault();
         event.stopPropagation();
@@ -135,8 +199,29 @@ export default function App() {
     draftTimerRef.current = window.setTimeout(() => void saveDraft(), DRAFT_DELAY);
   }, [saveDraft]);
 
+  const handleDrop = useCallback(async (e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (roomRef.current) return;
+    const files = Array.from(e.dataTransfer.files);
+    const imgFile = files.find((f) => f.type.startsWith("image/"));
+    if (imgFile) {
+      setRoom({ input: await fileToImageRoomInput(imgFile) });
+      return;
+    }
+    for (const f of files) {
+      if (f.name.toLowerCase().endsWith(".excalidraw")) {
+        applyScene(await f.text());
+      }
+    }
+  }, [applyScene]);
+
   return (
-    <div className="lunatic-shell">
+    <div
+      className="lunatic-shell"
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={(e) => void handleDrop(e)}
+    >
       <Excalidraw
         langCode="zh-CN"
         theme={theme}
@@ -155,10 +240,24 @@ export default function App() {
             setTheme(appState.theme);
             localStorage.setItem(THEME_KEY, appState.theme);
           }
+          const ids = Object.entries(appState.selectedElementIds ?? {})
+            .filter(([, v]) => v)
+            .map(([k]) => k);
+          const els = apiRef.current?.getSceneElements() ?? [];
+          const singleImage = ids.length === 1 && els.find((e) => e.id === ids[0])?.type === "image";
+          setHasSingleImageSelected((prev) => (prev === singleImage ? prev : singleImage));
           onSceneChange();
         }}
       />
       <div className={`lunatic-toolbar${theme === "dark" ? " lunatic-toolbar--dark" : ""}`}>
+        {hasSingleImageSelected && (
+          <button type="button" onClick={openSelectedInRoom}>
+            批注图片
+          </button>
+        )}
+        <button type="button" onClick={() => void openImageRoom()}>
+          图片模式
+        </button>
         <button type="button" onClick={() => void open()}>
           打开
         </button>
@@ -166,6 +265,16 @@ export default function App() {
           保存
         </button>
       </div>
+      {room && (
+        <ImageRoom
+          input={room.input}
+          theme={theme}
+          sourceElementId={room.sourceElementId}
+          onClose={() => setRoom(null)}
+          onSwitchImage={(input) => void handleSwitchImage(input)}
+          onWriteBack={handleWriteBack}
+        />
+      )}
     </div>
   );
 }
